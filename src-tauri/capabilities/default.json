@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Hanya jendela utama. Jendela akun (situs eksternal) tidak mendapat akses API Tauri.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "account-webview:default"
+  ]
+}
