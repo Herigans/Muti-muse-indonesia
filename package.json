@@ -11,7 +11,7 @@
     "android:init": "tauri android init",
     "android:dev": "tauri android dev",
     "android:build": "tauri android build --apk",
-    "android:build:debug": "tauri android build --debug --apk",
+    "android:build:debug": "bash scripts/build-android-debug.sh",
     "android:build:arm64": "tauri android build --apk --target aarch64",
     "android:build:debug:arm64": "tauri android build --debug --apk --target aarch64",
     "icons": "tauri icon src-tauri/icon.svg"
