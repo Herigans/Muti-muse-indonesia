@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -52,7 +53,7 @@ android {
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                val store = java.io.File(releaseStoreFile!!)
+                val store = File(releaseStoreFile!!)
                 storeFile = if (store.isAbsolute) store else rootProject.file(releaseStoreFile)
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
