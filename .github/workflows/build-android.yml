@@ -32,9 +32,13 @@ jobs:
           gradle-version: '9.9.2'
       - name: Generate Gradle wrapper
         run: |
-          cd src-tauri/gen/android
+          mkdir -p /tmp/wrapper-gen && cd /tmp/wrapper-gen
           gradle wrapper --gradle-version 9.9.2
-          chmod +x gradlew
+          DEST="$GITHUB_WORKSPACE/src-tauri/gen/android"
+          cp gradlew gradlew.bat "$DEST/"
+          mkdir -p "$DEST/gradle/wrapper"
+          cp gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties "$DEST/gradle/wrapper/"
+          chmod +x "$DEST/gradlew"
       - name: Build debug APK (universal, semua ABI)
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
