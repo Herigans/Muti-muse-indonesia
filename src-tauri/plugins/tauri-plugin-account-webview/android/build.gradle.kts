@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.plugin.account_webview"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 24

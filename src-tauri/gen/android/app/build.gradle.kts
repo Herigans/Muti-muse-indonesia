@@ -39,13 +39,13 @@ val releaseKeyPassword = signingValue("ANDROID_KEY_PASSWORD", "keyPassword") ?: 
 val hasReleaseSigning = releaseStoreFile != null && releaseStorePassword != null && releaseKeyAlias != null
 
 android {
-    compileSdk = 34
+    compileSdk = 36
     namespace = "com.riyadhi.multiaccount"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.riyadhi.multiaccount"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
