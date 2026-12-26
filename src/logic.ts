@@ -11,9 +11,8 @@ export function validateDraft(d: AccountDraft): { ok: true; value: AccountDraft 
   if (d.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) return { ok: false, error: "Format email tidak valid." };
   if (d.quotaPercent !== null && (d.quotaPercent < 0 || d.quotaPercent > 100)) return { ok: false, error: "Sisa kuota harus 0-100%." };
   if (d.proxyUrl.trim()) {
-    let proxy: URL;
-    try { proxy = new URL(d.proxyUrl.trim()); } catch { return { ok: false, error: "URL proxy tidak valid. Contoh: socks5://127.0.0.1:1080" }; }
-    if (!["http:", "https:", "socks5:", "socks5h:"].includes(proxy.protocol)) return { ok: false, error: "Proxy harus http/https/socks5." };
+    const p = parseProxy(d.proxyUrl.trim());
+    if (!p.ok) return { ok: false, error: p.error };
   }
   return { ok: true, value: { ...d, label: d.label.trim().slice(0, 80), url: url.toString(), email: d.email.trim(), plan: d.plan.trim().slice(0, 60), proxyUrl: d.proxyUrl.trim(), notes: d.notes.trim().slice(0, 500), group: (d.group ?? "").trim().slice(0, 60), timezone: (d.timezone ?? "").trim().slice(0, 60), proxyRoute: d.proxyRoute ?? "none", frontProxy: d.frontProxy ?? "system" } };
 }
@@ -50,4 +49,30 @@ export function parseImport(raw: string): { ok: true; accounts: ManagedAccount[]
 }
 export function serializeExport(accounts: ManagedAccount[]): string {
   return JSON.stringify({ app: "multi-account-native", version: 1, exportedAt: new Date().toISOString(), accounts }, null, 2);
+}
+
+export type ParsedProxy = { ok: true; protocol: string; host: string; port: string; remark: string; needsCore: boolean } | { ok: false; error: string };
+/** Parse http/https/socks5 dan link VLESS/VMess/Trojan (format share link umum). */
+export function parseProxy(raw: string): ParsedProxy {
+  const v = raw.trim();
+  const lower = v.toLowerCase();
+  if (lower.startsWith("vmess://")) {
+    try {
+      const json = JSON.parse(atob(v.slice(8).replace(/-/g, "+").replace(/_/g, "/")));
+      if (!json.add || !json.port || !json.id) return { ok: false, error: "Link VMess tidak lengkap (add/port/id)." };
+      return { ok: true, protocol: "VMess", host: String(json.add), port: String(json.port), remark: String(json.ps ?? ""), needsCore: true };
+    } catch { return { ok: false, error: "Link VMess tidak bisa dibaca (base64 JSON rusak)." }; }
+  }
+  let u: URL;
+  try { u = new URL(v); } catch { return { ok: false, error: "Link proxy tidak valid. Contoh: vless://uuid@host:443?security=tls#nama" }; }
+  const scheme = u.protocol.replace(":", "").toLowerCase();
+  if (["vless", "trojan"].includes(scheme)) {
+    if (!u.hostname || !u.port || !u.username) return { ok: false, error: `Link ${scheme.toUpperCase()} wajib berisi ${scheme === "vless" ? "uuid" : "password"}@host:port.` };
+    return { ok: true, protocol: scheme.toUpperCase(), host: u.hostname, port: u.port, remark: decodeURIComponent(u.hash.replace(/^#/, "")), needsCore: true };
+  }
+  if (["http", "https", "socks5", "socks5h"].includes(scheme)) {
+    if (!u.hostname || !u.port) return { ok: false, error: "Proxy wajib berisi host dan port." };
+    return { ok: true, protocol: scheme.toUpperCase(), host: u.hostname, port: u.port, remark: "", needsCore: false };
+  }
+  return { ok: false, error: "Protokol proxy harus http/https/socks5/vless/vmess/trojan." };
 }

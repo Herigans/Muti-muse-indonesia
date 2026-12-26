@@ -21,6 +21,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.webkit.ProfileStore
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
@@ -37,6 +39,7 @@ class AccountActivity : Activity() {
         const val EXTRA_PROFILE = "profileName"
         const val EXTRA_URL = "url"
         const val EXTRA_TITLE = "title"
+        const val EXTRA_PROXY = "proxyUrl"
         private const val FILE_CHOOSER_REQUEST = 4101
     }
 
@@ -46,6 +49,8 @@ class AccountActivity : Activity() {
         val profileName = intent.getStringExtra(EXTRA_PROFILE) ?: "acct-default"
         val url = intent.getStringExtra(EXTRA_URL) ?: "about:blank"
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "Akun"
+        val proxyUrl = intent.getStringExtra(EXTRA_PROXY)?.trim().orEmpty()
+        applyProxy(proxyUrl)
 
         webView = WebView(this)
         val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -148,10 +153,47 @@ class AccountActivity : Activity() {
         )
         setContentView(root)
 
-        if (savedInstanceState == null) {
+        if (coreProxyPending) {
+            webView.loadDataWithBaseURL(null, "<html><body style='font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:24px'><h3>Proxy butuh core lokal</h3><p>Akun ini memakai proxy VLESS/VMess/Trojan. Core sing-box belum terpasang di versi ini, jadi halaman sengaja tidak dimuat agar IP asli tidak bocor. Pakai proxy HTTP/SOCKS5 atau kosongkan proxy untuk membuka akun ini.</p></body></html>", "text/html", "UTF-8", null)
+        } else if (savedInstanceState == null) {
             webView.loadUrl(url)
         } else {
             webView.restoreState(savedInstanceState)
+        }
+    }
+
+    /**
+     * Proxy HTTP/HTTPS/SOCKS5 diterapkan ke semua WebView proses ini selama
+     * jendela akun terbuka (ProxyController), lalu dibersihkan di onDestroy.
+     * VLESS/VMess/Trojan butuh core lokal (sing-box) sebagai jembatan SOCKS5;
+     * tanpa core, halaman tidak dimuat agar IP asli tidak bocor diam-diam.
+     */
+    private var proxyApplied = false
+    private var coreProxyPending = false
+    private fun applyProxy(proxyUrl: String) {
+        if (proxyUrl.isEmpty()) return
+        val scheme = proxyUrl.substringBefore("://", "").lowercase()
+        if (scheme in listOf("vless", "vmess", "trojan")) {
+            coreProxyPending = true
+            Toast.makeText(this, "Proxy ${scheme.uppercase()} butuh core lokal sing-box yang belum terpasang. Halaman tidak dimuat agar IP asli tidak bocor.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (scheme !in listOf("http", "https", "socks5", "socks5h")) return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            Toast.makeText(this, "WebView HP ini belum mendukung PROXY_OVERRIDE, proxy tidak diterapkan.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            val uri = Uri.parse(proxyUrl)
+            val ruleScheme = if (scheme == "socks5h") "socks5" else scheme
+            val config = ProxyConfig.Builder()
+                .addProxyRule("$ruleScheme://${uri.host}:${uri.port}")
+                .addDirect()
+                .build()
+            ProxyController.getInstance().setProxyOverride(config, { it.run() }, { })
+            proxyApplied = true
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal menerapkan proxy: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -176,6 +218,9 @@ class AccountActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (proxyApplied && WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            try { ProxyController.getInstance().clearProxyOverride({ it.run() }, { }) } catch (_: Exception) {}
+        }
         CookieManager.getInstance().flush()
         webView.destroy()
         super.onDestroy()

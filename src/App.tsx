@@ -1,6 +1,6 @@
 import { Download, ExternalLink, Pencil, Plus, Search, ShieldCheck, Trash2, Upload, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { daysUntil, emptyDraft, parseImport, serializeExport, validateDraft } from "./logic";
+import { daysUntil, emptyDraft, parseImport, parseProxy, serializeExport, validateDraft } from "./logic";
 import { closeAccountWindow, deleteAccountProfile, isAndroid, listOpenAccountIds, loadAccounts, openAccountWindow, runningInTauri, saveAccounts } from "./storage";
 import { PLATFORM_PRESETS, type AccountDraft, type AccountStatus, type ManagedAccount } from "./types";
 
@@ -162,18 +162,18 @@ export default function App() {
                   <option value="dedicated">Dedicated proxy</option>
                   <option value="pool">Proxy pool</option>
                 </select></label>
-              <label className="span2">Dedicated proxy (HTTP / HTTPS / SOCKS5, kosong = jaringan sistem)
+              <label className="span2">Dedicated proxy (HTTP / HTTPS / SOCKS5 / VLESS / VMess / Trojan, kosong = jaringan sistem)
                 <span className="proxy-row">
-                  <input value={draft.proxyUrl} placeholder="http:// / https:// / socks5://user:pass@host:port" onChange={(e) => { setDraft({ ...draft, proxyUrl: e.target.value }); setProxyTest(null); }} />
+                  <input value={draft.proxyUrl} placeholder="socks5://user:pass@host:port atau vless://uuid@host:443?security=tls#nama" onChange={(e) => { setDraft({ ...draft, proxyUrl: e.target.value }); setProxyTest(null); }} />
                   <button type="button" className="btn ghost" onClick={() => {
                     const v = draft.proxyUrl.trim();
                     if (!v) { setProxyTest("Proxy kosong — akun memakai jaringan sistem."); return; }
-                    try { const u = new URL(v); setProxyTest(["http:", "https:", "socks5:", "socks5h:"].includes(u.protocol) && u.hostname && u.port ? `Format proxy valid: ${u.protocol}//${u.hostname}:${u.port}. Berlaku saat jendela akun dibuka (desktop).` : "Proxy harus punya host dan port, skema http/https/socks5."); }
-                    catch { setProxyTest("Format proxy tidak valid. Contoh: socks5://user:pass@host:1080"); }
+                    const p = parseProxy(v);
+                    setProxyTest(p.ok ? `${p.protocol} ${p.host}:${p.port}${p.remark ? ` (${p.remark})` : ""} — format valid.${p.needsCore ? " Protokol ini butuh core lokal (sing-box) agar trafik benar-benar lewat server itu." : " Berlaku saat jendela akun dibuka."}` : p.error);
                   }}>Test and check IP</button>
                 </span>
                 {proxyTest && <small className="hint">{proxyTest}</small>}
-                {inTauri && isAndroid() && <small className="hint">Android: WebView tidak mendukung proxy per akun, field ini tersimpan untuk dipakai di desktop.</small>}
+                {inTauri && isAndroid() && <small className="hint">Android: proxy HTTP/SOCKS5 berlaku untuk jendela akun ini. VLESS/VMess/Trojan butuh core lokal sing-box.</small>}
               </label>
               <label className="span2">Front Proxy
                 <select value={draft.frontProxy} onChange={(e) => setDraft({ ...draft, frontProxy: e.target.value })}>

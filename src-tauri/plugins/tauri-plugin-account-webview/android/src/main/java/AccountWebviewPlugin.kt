@@ -16,6 +16,7 @@ class OpenAccountArgs {
     lateinit var profileName: String
     lateinit var url: String
     var title: String = ""
+    var proxyUrl: String = ""
 }
 
 @InvokeArg
@@ -38,6 +39,7 @@ class AccountWebviewPlugin(private val activity: Activity) : Plugin(activity) {
             putExtra(AccountActivity.EXTRA_PROFILE, args.profileName)
             putExtra(AccountActivity.EXTRA_URL, args.url)
             putExtra(AccountActivity.EXTRA_TITLE, args.title)
+            putExtra(AccountActivity.EXTRA_PROXY, args.proxyUrl)
         }
         activity.startActivity(intent)
         val ret = JSObject()

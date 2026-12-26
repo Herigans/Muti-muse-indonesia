@@ -62,8 +62,8 @@ fn validate_account(a: &ManagedAccount) -> Result<(), String> {
     }
     if !a.proxy_url.trim().is_empty() {
         let proxy = url::Url::parse(a.proxy_url.trim()).map_err(|_| "URL proxy tidak valid.".to_string())?;
-        if !matches!(proxy.scheme(), "http" | "https" | "socks5" | "socks5h") {
-            return Err("Proxy harus http/https/socks5.".into());
+        if !matches!(proxy.scheme(), "http" | "https" | "socks5" | "socks5h" | "vless" | "vmess" | "trojan") {
+            return Err("Proxy harus http/https/socks5/vless/vmess/trojan.".into());
         }
     }
     Ok(())
@@ -105,16 +105,14 @@ fn open_account_window(app: AppHandle, account_id: String) -> Result<bool, Strin
     #[cfg(target_os = "android")]
     {
         // Android: Activity WebView + profil MULTI_PROFILE per akun.
-        // Proxy per akun tidak didukung WebView Android, jadi ditolak jelas
-        // daripada diam-diam diabaikan.
-        if !account.proxy_url.trim().is_empty() {
-            return Err("Proxy per akun belum didukung di Android. Kosongkan proxy akun ini untuk membukanya di HP.".into());
-        }
+        // Proxy HTTP/SOCKS5 diterapkan via ProxyController di Activity;
+        // VLESS/VMess/Trojan diteruskan apa adanya untuk core lokal.
         let response = app.account_webview().open_account(
             tauri_plugin_account_webview::OpenAccountRequest {
                 profile_name: format!("acct-{}", account.id),
                 url: account.url.clone(),
                 title: format!("{} — {}", account.label, account.platform),
+                proxy_url: account.proxy_url.clone(),
             },
         ).map_err(|e| e.to_string())?;
         return Ok(response.profile_supported);
@@ -138,6 +136,9 @@ fn open_account_window(app: AppHandle, account_id: String) -> Result<bool, Strin
         .data_directory(profile_dir);
     if !account.proxy_url.trim().is_empty() {
         let proxy = url::Url::parse(account.proxy_url.trim()).map_err(|e| e.to_string())?;
+        if matches!(proxy.scheme(), "vless" | "vmess" | "trojan") {
+            return Err("Proxy VLESS/VMess/Trojan butuh core lokal sing-box yang belum terpasang di versi ini.".into());
+        }
         builder = builder.proxy_url(proxy);
     }
     builder.build().map_err(|e| e.to_string())?;
