@@ -27,13 +27,14 @@ jobs:
       - run: npm install
       - name: Generate icons
         run: npm run icons
-      - name: Fetch Gradle wrapper jar
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.2'
+      - name: Generate Gradle wrapper
         run: |
-          JAR=src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar
-          if [ ! -f "$JAR" ]; then
-            curl -fsSL -o "$JAR" https://raw.githubusercontent.com/gradle/gradle/v9.9.2/gradle/wrapper/gradle-wrapper.jar
-          fi
-          chmod +x src-tauri/gen/android/gradlew
+          cd src-tauri/gen/android
+          gradle wrapper --gradle-version 9.9.2
+          chmod +x gradlew
       - name: Build debug APK (universal, semua ABI)
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
