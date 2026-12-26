@@ -1,0 +1,48 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-android:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Install SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+      - run: npm install
+      - name: Generate icons
+        run: npm run icons
+      - name: Fetch Gradle wrapper jar
+        run: |
+          JAR=src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar
+          if [ ! -f "$JAR" ]; then
+            curl -fsSL -o "$JAR" https://raw.githubusercontent.com/gradle/gradle/v9.9.2/gradle/wrapper/gradle-wrapper.jar
+          fi
+          chmod +x src-tauri/gen/android/gradlew
+      - name: Build debug APK (universal, semua ABI)
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/26.3.11579264
+        run: npm run android:build:debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multi-account-manager-android-universal-debug-apk
+          path: src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
+          if-no-files-found: error
