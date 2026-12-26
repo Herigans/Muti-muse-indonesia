@@ -153,8 +153,20 @@ class AccountActivity : Activity() {
         )
         setContentView(root)
 
-        if (coreProxyPending) {
-            webView.loadDataWithBaseURL(null, "<html><body style='font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:24px'><h3>Proxy butuh core lokal</h3><p>Akun ini memakai proxy VLESS/VMess/Trojan. Core sing-box belum terpasang di versi ini, jadi halaman sengaja tidak dimuat agar IP asli tidak bocor. Pakai proxy HTTP/SOCKS5 atau kosongkan proxy untuk membuka akun ini.</p></body></html>", "text/html", "UTF-8", null)
+        if (coreProxyLink.isNotEmpty()) {
+            webView.loadDataWithBaseURL(null, "<html><body style='font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:24px'><h3>Menyalakan core sing-box…</h3><p>Menghubungkan node proxy, halaman dimuat setelah jalur siap agar IP asli tidak bocor.</p></body></html>", "text/html", "UTF-8", null)
+            Thread {
+                val error = SingBox.start(this, coreProxyLink)
+                runOnUiThread {
+                    if (isDestroyed) { SingBox.stop(); return@runOnUiThread }
+                    if (error != null) {
+                        webView.loadDataWithBaseURL(null, "<html><body style='font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:24px'><h3>Core sing-box gagal</h3><p>" + android.text.TextUtils.htmlEncode(error) + "</p><p>Halaman tidak dimuat agar IP asli tidak bocor. Periksa node proxy akun ini.</p></body></html>", "text/html", "UTF-8", null)
+                    } else {
+                        applyProxyRule("socks5://127.0.0.1:${SingBox.SOCKS_PORT}")
+                        webView.loadUrl(url)
+                    }
+                }
+            }.start()
         } else if (savedInstanceState == null) {
             webView.loadUrl(url)
         } else {
@@ -165,17 +177,16 @@ class AccountActivity : Activity() {
     /**
      * Proxy HTTP/HTTPS/SOCKS5 diterapkan ke semua WebView proses ini selama
      * jendela akun terbuka (ProxyController), lalu dibersihkan di onDestroy.
-     * VLESS/VMess/Trojan butuh core lokal (sing-box) sebagai jembatan SOCKS5;
-     * tanpa core, halaman tidak dimuat agar IP asli tidak bocor diam-diam.
+     * VLESS/VMess/Trojan dijalankan core sing-box tertanam sebagai jembatan
+     * SOCKS5 lokal; halaman hanya dimuat setelah core siap.
      */
     private var proxyApplied = false
-    private var coreProxyPending = false
+    private var coreProxyLink = ""
     private fun applyProxy(proxyUrl: String) {
         if (proxyUrl.isEmpty()) return
         val scheme = proxyUrl.substringBefore("://", "").lowercase()
-        if (scheme in listOf("vless", "vmess", "trojan")) {
-            coreProxyPending = true
-            Toast.makeText(this, "Proxy ${scheme.uppercase()} butuh core lokal sing-box yang belum terpasang. Halaman tidak dimuat agar IP asli tidak bocor.", Toast.LENGTH_LONG).show()
+        if (SingBox.isCoreScheme(proxyUrl)) {
+            coreProxyLink = proxyUrl
             return
         }
         if (scheme !in listOf("http", "https", "socks5", "socks5h")) return
@@ -183,11 +194,19 @@ class AccountActivity : Activity() {
             Toast.makeText(this, "WebView HP ini belum mendukung PROXY_OVERRIDE, proxy tidak diterapkan.", Toast.LENGTH_LONG).show()
             return
         }
+        val uri = Uri.parse(proxyUrl)
+        val ruleScheme = if (scheme == "socks5h") "socks5" else scheme
+        applyProxyRule("$ruleScheme://${uri.host}:${uri.port}")
+    }
+
+    private fun applyProxyRule(rule: String) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            Toast.makeText(this, "WebView HP ini belum mendukung PROXY_OVERRIDE, proxy tidak diterapkan.", Toast.LENGTH_LONG).show()
+            return
+        }
         try {
-            val uri = Uri.parse(proxyUrl)
-            val ruleScheme = if (scheme == "socks5h") "socks5" else scheme
             val config = ProxyConfig.Builder()
-                .addProxyRule("$ruleScheme://${uri.host}:${uri.port}")
+                .addProxyRule(rule)
                 .addDirect()
                 .build()
             ProxyController.getInstance().setProxyOverride(config, { it.run() }, { })
@@ -218,6 +237,7 @@ class AccountActivity : Activity() {
     }
 
     override fun onDestroy() {
+        SingBox.stop()
         if (proxyApplied && WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
             try { ProxyController.getInstance().clearProxyOverride({ it.run() }, { }) } catch (_: Exception) {}
         }

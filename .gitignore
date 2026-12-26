@@ -8,3 +8,6 @@ src-tauri/gen/android/.gradle/
 *.keystore
 *.jks
 keystore.properties
+
+# Core sing-box diunduh saat build, bukan di-commit
+**/jniLibs/*/libsingbox.so
