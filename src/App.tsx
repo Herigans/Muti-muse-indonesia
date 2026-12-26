@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { daysUntil, emptyDraft, parseImport, parseProxy, serializeExport, validateDraft } from "./logic";
 import { closeAccountWindow, deleteAccountProfile, isAndroid, listOpenAccountIds, loadAccounts, openAccountWindow, runningInTauri, saveAccounts } from "./storage";
 import { PLATFORM_PRESETS, type AccountDraft, type AccountStatus, type ManagedAccount } from "./types";
+import { BottomNav, ContactsPanel, MePanel } from "./features";
 
 const STATUS_LABEL: Record<AccountStatus, string> = { active: "Aktif", limited: "Kena limit", expired: "Kedaluwarsa", inactive: "Nonaktif" };
 
@@ -19,6 +20,8 @@ export default function App() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [formTab, setFormTab] = useState<"single" | "batch">("single");
   const [proxyTest, setProxyTest] = useState<string | null>(null);
+  const [tab, setTab] = useState<"messages" | "contacts" | "me">("messages");
+  const [platformFilter, setPlatformFilter] = useState("All");
   const fileRef = useRef<HTMLInputElement>(null);
   const inTauri = runningInTauri();
 
@@ -37,8 +40,10 @@ export default function App() {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? accounts.filter((a) => [a.label, a.platform, a.email, a.plan, a.group ?? ""].join(" ").toLowerCase().includes(q)) : accounts;
-  }, [accounts, query]);
+    return accounts.filter((a) =>
+      (platformFilter === "All" || a.platform === platformFilter) &&
+      (!q || [a.label, a.platform, a.email, a.plan, a.group ?? ""].join(" ").toLowerCase().includes(q)));
+  }, [accounts, query, platformFilter]);
 
   async function submit() {
     const v = validateDraft(draft);
@@ -86,12 +91,15 @@ export default function App() {
     const a = document.createElement("a"); a.href = url; a.download = "multi-account-export.json"; a.click();
     URL.revokeObjectURL(url);
   }
-  async function importJson(file: File) {
-    if (file.size > 1_000_000) { setError("File impor maksimal 1 MB."); return; }
-    const result = parseImport(await file.text());
+  async function importText(text: string) {
+    const result = parseImport(text);
     if (!result.ok) { setError(result.error); return; }
     await persist([...result.accounts, ...accounts]);
     setToast(`${result.accounts.length} akun diimpor. Sesi login tidak ikut terbawa, login ulang di tiap jendela.`);
+  }
+  async function importJson(file: File) {
+    if (file.size > 1_000_000) { setError("File impor maksimal 1 MB."); return; }
+    await importText(await file.text());
   }
 
   return (
@@ -213,9 +221,27 @@ export default function App() {
         )}
 
         <label className="search"><Search size={18} />
-          <input type="search" value={query} placeholder="Cari label, platform, email…" onChange={(e) => setQuery(e.target.value)} /></label>
+          <input type="search" value={query} placeholder="Search conversations, accounts, or groups" onChange={(e) => setQuery(e.target.value)} /></label>
+        {tab === "messages" && (
+          <div className="chips">
+            {["All", ...new Set(accounts.map((a) => a.platform))].map((p) => (
+              <button type="button" key={p} className={platformFilter === p ? "chip active" : "chip"} onClick={() => setPlatformFilter(p)}>{p}</button>
+            ))}
+          </div>
+        )}
+        {tab === "contacts" && <ContactsPanel accounts={accounts} onOpen={(a) => void open(a)} />}
+        {tab === "me" && (
+          <MePanel
+            accounts={accounts}
+            onImportText={(t) => void importText(t)}
+            onAssignProxy={(ids, proxy) => { void persist(accounts.map((a) => ids.includes(a.id) ? { ...a, proxyUrl: proxy } : a)); setToast("Node proxy ditempel ke akun terpilih."); }}
+            onBatchGroup={(ids, group) => { void persist(accounts.map((a) => ids.includes(a.id) ? { ...a, group } : a)); setToast(group ? `Grup "${group}" diterapkan.` : "Akun dikeluarkan dari grup."); }}
+            onBatchDelete={(ids) => { void persist(accounts.filter((a) => !ids.includes(a.id))); setToast("Akun terpilih dihapus dari daftar."); }}
+            onOpenMany={(list) => { for (const a of list) void open(a); }}
+          />
+        )}
 
-        {accounts.length === 0 ? (
+        {tab !== "messages" ? null : accounts.length === 0 ? (
           <section className="empty"><Users size={32} /><h2>Belum ada akun</h2>
             <p>Tekan “Tambah akun”, pilih platform, lalu “Buka” untuk login di jendela terisolasi milik akun itu.</p></section>
         ) : visible.length === 0 ? (
@@ -264,6 +290,7 @@ export default function App() {
           </div>
         )}
       </main>
+      <BottomNav tab={tab} setTab={setTab} />
     </div>
   );
 }
