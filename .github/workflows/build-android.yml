@@ -27,18 +27,10 @@ jobs:
       - run: npm install
       - name: Generate icons
         run: npm run icons
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.9.2'
-      - name: Generate Gradle wrapper
+      - name: Decode Gradle wrapper jar
         run: |
-          mkdir -p /tmp/wrapper-gen && cd /tmp/wrapper-gen
-          gradle wrapper --gradle-version 9.9.2
-          DEST="$GITHUB_WORKSPACE/src-tauri/gen/android"
-          cp gradlew gradlew.bat "$DEST/"
-          mkdir -p "$DEST/gradle/wrapper"
-          cp gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties "$DEST/gradle/wrapper/"
-          chmod +x "$DEST/gradlew"
+          base64 -d src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar.b64 > src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar
+          chmod +x src-tauri/gen/android/gradlew
       - name: Build debug APK (universal, semua ABI)
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
