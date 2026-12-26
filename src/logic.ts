@@ -1,7 +1,7 @@
 import type { AccountDraft, ManagedAccount } from "./types";
 const SENSITIVE = ["password", "cookie", "cookies", "token", "access_token", "refresh_token", "session", "secret", "api_key", "apikey"];
 export function emptyDraft(): AccountDraft {
-  return { label: "", platform: "ChatGPT", url: "https://chatgpt.com/", email: "", plan: "", status: "active", quotaPercent: null, resetAt: "", proxyUrl: "", notes: "" };
+  return { label: "", platform: "Muse", url: "https://muse.ai/", email: "", plan: "", status: "active", quotaPercent: null, resetAt: "", proxyUrl: "", notes: "", group: "", timezone: "", proxyRoute: "none", frontProxy: "system" };
 }
 export function validateDraft(d: AccountDraft): { ok: true; value: AccountDraft } | { ok: false; error: string } {
   if (!d.label.trim()) return { ok: false, error: "Label akun wajib diisi." };
@@ -15,7 +15,7 @@ export function validateDraft(d: AccountDraft): { ok: true; value: AccountDraft 
     try { proxy = new URL(d.proxyUrl.trim()); } catch { return { ok: false, error: "URL proxy tidak valid. Contoh: socks5://127.0.0.1:1080" }; }
     if (!["http:", "https:", "socks5:", "socks5h:"].includes(proxy.protocol)) return { ok: false, error: "Proxy harus http/https/socks5." };
   }
-  return { ok: true, value: { ...d, label: d.label.trim().slice(0, 80), url: url.toString(), email: d.email.trim(), plan: d.plan.trim().slice(0, 60), proxyUrl: d.proxyUrl.trim(), notes: d.notes.trim().slice(0, 500) } };
+  return { ok: true, value: { ...d, label: d.label.trim().slice(0, 80), url: url.toString(), email: d.email.trim(), plan: d.plan.trim().slice(0, 60), proxyUrl: d.proxyUrl.trim(), notes: d.notes.trim().slice(0, 500), group: (d.group ?? "").trim().slice(0, 60), timezone: (d.timezone ?? "").trim().slice(0, 60), proxyRoute: d.proxyRoute ?? "none", frontProxy: d.frontProxy ?? "system" } };
 }
 export function daysUntil(date: string): number | null {
   if (!date) return null;
@@ -40,7 +40,7 @@ export function parseImport(raw: string): { ok: true; accounts: ManagedAccount[]
       email: String(r.email ?? ""), plan: String(r.plan ?? ""),
       status: (["active", "limited", "expired", "inactive"].includes(String(r.status)) ? r.status : "active") as AccountDraft["status"],
       quotaPercent: typeof r.quotaPercent === "number" ? r.quotaPercent : null,
-      resetAt: String(r.resetAt ?? ""), proxyUrl: String(r.proxyUrl ?? ""), notes: String(r.notes ?? ""),
+      resetAt: String(r.resetAt ?? ""), proxyUrl: String(r.proxyUrl ?? ""), notes: String(r.notes ?? ""), group: String(r.group ?? ""), timezone: String(r.timezone ?? ""), proxyRoute: String(r.proxyRoute ?? "none"), frontProxy: String(r.frontProxy ?? "system"),
     };
     const v = validateDraft(draft);
     if (!v.ok) return { ok: false, error: `Akun "${draft.label || "(tanpa label)"}": ${v.error}` };

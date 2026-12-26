@@ -31,6 +31,14 @@ pub struct ManagedAccount {
     pub notes: String,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub timezone: String,
+    #[serde(default)]
+    pub proxy_route: String,
+    #[serde(default)]
+    pub front_proxy: String,
 }
 
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {

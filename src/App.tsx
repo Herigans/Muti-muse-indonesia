@@ -17,6 +17,8 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [formTab, setFormTab] = useState<"single" | "batch">("single");
+  const [proxyTest, setProxyTest] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const inTauri = runningInTauri();
 
@@ -35,7 +37,7 @@ export default function App() {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? accounts.filter((a) => [a.label, a.platform, a.email, a.plan].join(" ").toLowerCase().includes(q)) : accounts;
+    return q ? accounts.filter((a) => [a.label, a.platform, a.email, a.plan, a.group ?? ""].join(" ").toLowerCase().includes(q)) : accounts;
   }, [accounts, query]);
 
   async function submit() {
@@ -130,39 +132,82 @@ export default function App() {
         {toast && <p className="toast" role="status">{toast}</p>}
 
         {showForm && (
-          <section className="card form-card">
-            <h2>{editingId ? "Edit akun" : "Akun baru"}</h2>
+          <section className="card form-card sheet">
+            <h2>{editingId ? "Edit akun" : `Add ${draft.platform} account`}</h2>
+            <div className="segmented" role="tablist">
+              <button type="button" className={formTab === "single" ? "seg active" : "seg"} onClick={() => setFormTab("single")}>Single Create</button>
+              <button type="button" className={formTab === "batch" ? "seg active" : "seg"} onClick={() => setFormTab("batch")}>Batch Import</button>
+            </div>
+            {formTab === "batch" ? (
+              <div className="batch-box">
+                <p>Impor banyak akun sekaligus dari file JSON metadata (label, platform, grup, proxy, zona waktu). File berisi password/cookie/token otomatis ditolak — sesi login dibuat dengan login langsung di jendela tiap akun.</p>
+                <button className="btn primary" onClick={() => fileRef.current?.click()}><Upload size={16} /> Pilih file JSON</button>
+              </div>
+            ) : (
             <div className="form-grid">
-              <label>Label akun *
-                <input value={draft.label} maxLength={80} placeholder="mis. ChatGPT utama" onChange={(e) => setDraft({ ...draft, label: e.target.value })} /></label>
+              <label className="span2">Display name (kosongkan untuk memakai email login)
+                <input value={draft.label} maxLength={80} placeholder="mis. Muse utama" onChange={(e) => setDraft({ ...draft, label: e.target.value })} /></label>
               <label>Platform
                 <select value={draft.platform} onChange={(e) => {
                   const preset = PLATFORM_PRESETS.find((p) => p.name === e.target.value);
                   setDraft({ ...draft, platform: e.target.value, url: preset && preset.url ? preset.url : draft.url });
                 }}>{PLATFORM_PRESETS.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}</select></label>
-              <label className="span2">URL platform (https) *
+              <label>URL platform (https) *
                 <input value={draft.url} placeholder="https://…" onChange={(e) => setDraft({ ...draft, url: e.target.value })} /></label>
+              <label className="span2">Account Group (opsional, kosong = tanpa grup)
+                <input value={draft.group} maxLength={60} placeholder="mis. Main, Work, Client A" onChange={(e) => setDraft({ ...draft, group: e.target.value })} /></label>
+              <label className="span2">Proxy route (pilih pool atau dedicated proxy)
+                <select value={draft.proxyRoute} onChange={(e) => setDraft({ ...draft, proxyRoute: e.target.value })}>
+                  <option value="none">No pool (dedicated proxy or system network)</option>
+                  <option value="dedicated">Dedicated proxy</option>
+                  <option value="pool">Proxy pool</option>
+                </select></label>
+              <label className="span2">Dedicated proxy (HTTP / HTTPS / SOCKS5, kosong = jaringan sistem)
+                <span className="proxy-row">
+                  <input value={draft.proxyUrl} placeholder="http:// / https:// / socks5://user:pass@host:port" onChange={(e) => { setDraft({ ...draft, proxyUrl: e.target.value }); setProxyTest(null); }} />
+                  <button type="button" className="btn ghost" onClick={() => {
+                    const v = draft.proxyUrl.trim();
+                    if (!v) { setProxyTest("Proxy kosong — akun memakai jaringan sistem."); return; }
+                    try { const u = new URL(v); setProxyTest(["http:", "https:", "socks5:", "socks5h:"].includes(u.protocol) && u.hostname && u.port ? `Format proxy valid: ${u.protocol}//${u.hostname}:${u.port}. Berlaku saat jendela akun dibuka (desktop).` : "Proxy harus punya host dan port, skema http/https/socks5."); }
+                    catch { setProxyTest("Format proxy tidak valid. Contoh: socks5://user:pass@host:1080"); }
+                  }}>Test and check IP</button>
+                </span>
+                {proxyTest && <small className="hint">{proxyTest}</small>}
+                {inTauri && isAndroid() && <small className="hint">Android: WebView tidak mendukung proxy per akun, field ini tersimpan untuk dipakai di desktop.</small>}
+              </label>
+              <label className="span2">Front Proxy
+                <select value={draft.frontProxy} onChange={(e) => setDraft({ ...draft, frontProxy: e.target.value })}>
+                  <option value="system">Follow system proxy (default for SOCKS5)</option>
+                  <option value="none">No front proxy (direct)</option>
+                </select>
+                <small className="hint">Berlaku untuk halaman di dalam aplikasi dan koneksi langsungnya.</small></label>
+              <label className="span2">Custom time zone (kosong = default sistem)
+                <input value={draft.timezone} maxLength={60} placeholder="mis. Asia/Jakarta" onChange={(e) => setDraft({ ...draft, timezone: e.target.value })} />
+                <span className="chips">
+                  {["", "Asia/Jakarta", "Asia/Singapore", "Asia/Tokyo", "Europe/London", "America/New_York", "America/Los_Angeles", "UTC"].map((tz) => (
+                    <button type="button" key={tz || "system"} className={draft.timezone === tz ? "chip active" : "chip"} onClick={() => setDraft({ ...draft, timezone: tz })}>{tz === "" ? "System default" : tz.split("/").pop()?.replace("_", " ")}</button>
+                  ))}
+                </span></label>
               <label>Email (opsional)
                 <input type="email" value={draft.email} placeholder="nama@email.com" onChange={(e) => setDraft({ ...draft, email: e.target.value })} /></label>
               <label>Paket/plan
                 <input value={draft.plan} maxLength={60} placeholder="Plus, Pro, Free…" onChange={(e) => setDraft({ ...draft, plan: e.target.value })} /></label>
               <label>Status
                 <select value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value as AccountStatus })}>
-                  {(Object.keys(STATUS_LABEL) as AccountStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+                  {(Object.keys(STATUS_LABEL) as AccountStatus[]).map((st) => <option key={st} value={st}>{STATUS_LABEL[st]}</option>)}
                 </select></label>
               <label>Sisa kuota % (opsional)
                 <input type="number" min={0} max={100} value={draft.quotaPercent ?? ""} placeholder="0-100"
                   onChange={(e) => setDraft({ ...draft, quotaPercent: e.target.value === "" ? null : Number(e.target.value) })} /></label>
               <label>Tanggal reset/perpanjang
                 <input type="date" value={draft.resetAt} onChange={(e) => setDraft({ ...draft, resetAt: e.target.value })} /></label>
-              <label>Proxy per akun (opsional)
-                <input value={draft.proxyUrl} placeholder="socks5://127.0.0.1:1080" onChange={(e) => setDraft({ ...draft, proxyUrl: e.target.value })} /></label>
               <label className="span2">Catatan
                 <textarea value={draft.notes} maxLength={500} placeholder="Tanpa password/cookie/token." onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></label>
             </div>
+            )}
             <div className="row-actions">
-              <button className="btn primary" onClick={() => void submit()}>{editingId ? "Simpan perubahan" : "Tambahkan"}</button>
-              <button className="btn ghost" onClick={() => { setShowForm(false); setEditingId(null); setDraft(emptyDraft()); }}>Batal</button>
+              {formTab === "single" && <button className="btn primary" onClick={() => void submit()}>{editingId ? "Simpan perubahan" : "Create account"}</button>}
+              <button className="btn ghost" onClick={() => { setShowForm(false); setEditingId(null); setDraft(emptyDraft()); setFormTab("single"); }}>Batal</button>
             </div>
           </section>
         )}
@@ -185,7 +230,7 @@ export default function App() {
                   <div className="card-head">
                     <div className="min0">
                       <h3>{account.label}</h3>
-                      <p>{account.platform}{account.plan ? ` · ${account.plan}` : ""}{account.email ? ` · ${account.email}` : ""}</p>
+                      <p>{account.platform}{account.group ? ` · ${account.group}` : ""}{account.plan ? ` · ${account.plan}` : ""}{account.email ? ` · ${account.email}` : ""}{account.timezone ? ` · ${account.timezone}` : ""}</p>
                     </div>
                     <span className={`badge ${account.status}`}>{STATUS_LABEL[account.status]}</span>
                   </div>
@@ -203,7 +248,7 @@ export default function App() {
                     {isOpen && <button className="btn ghost" onClick={() => void closeAccountWindow(account).then(refreshOpen)}>Tutup jendela</button>}
                     <button className="btn ghost" onClick={() => {
                       const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = account;
-                      setDraft(rest); setEditingId(account.id); setShowForm(true); window.scrollTo({ top: 0, behavior: "smooth" });
+                      setDraft({ ...emptyDraft(), ...rest }); setEditingId(account.id); setShowForm(true); window.scrollTo({ top: 0, behavior: "smooth" });
                     }}><Pencil size={16} /> Edit</button>
                     {confirmId === account.id ? (<>
                       <button className="btn danger" onClick={() => void remove(account, false)}>Hapus daftar saja</button>
